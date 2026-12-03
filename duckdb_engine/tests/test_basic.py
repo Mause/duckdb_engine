@@ -330,6 +330,13 @@ def test_get_unique_constraints(inspector: Inspector) -> None:
     inspector.get_unique_constraints("t1", '"daffy duck"."quack quack"')
 
 
+def test_get_pk_constraint(inspector: Inspector) -> None:
+    assert inspector.get_pk_constraint("test") == {
+        "name": None,
+        "constrained_columns": [],
+    }
+
+
 def test_reflect(session: Session, engine: Engine) -> None:
     session.execute(text("create table test (id int);"))
     session.commit()

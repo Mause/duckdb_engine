@@ -32,7 +32,8 @@ from sqlalchemy.engine.reflection import cache
 from sqlalchemy.engine.url import URL
 from sqlalchemy.exc import NoSuchTableError
 from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.sql import bindparam
+from sqlalchemy.sql import bindparam, visitors
+from sqlalchemy.sql.elements import BindParameter, Cast, ClauseElement
 from sqlalchemy.sql.selectable import Select
 
 from ._supports import has_comment_support
@@ -675,6 +676,27 @@ class Dialect(PGDialect_psycopg2):
                 return getattr(super(), "_comment_query")(
                     schema, has_filter_names, scope, kind
                 )
+
+    @util.memoized_property
+    def _constraint_query(self) -> Select:
+        from sqlalchemy.dialects.postgresql.base import REGCLASS
+
+        def skip_constraint_comment(
+            clause: ClauseElement,
+        ) -> Optional[ClauseElement]:
+            if (
+                isinstance(clause, Cast)
+                and isinstance(clause.type, REGCLASS)
+                and isinstance(clause.clause, BindParameter)
+                and clause.clause.value == "pg_catalog.pg_constraint"
+            ):
+                # DuckDB has neither REGCLASS nor constraint comments.
+                return sql.null()
+            return None
+
+        return visitors.replacement_traverse(
+            getattr(super(), "_constraint_query"), {}, skip_constraint_comment
+        )
 
 
 if sqlalchemy.__version__ >= "2.0.14":
